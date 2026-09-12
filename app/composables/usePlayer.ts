@@ -4,16 +4,17 @@ import type { Song } from './useSong'
 const usePlayingTime = () => {
   const intervalId = ref<number | undefined>(undefined)
   const elapsedSeconds = ref<number>(0)
-  const playingTimeText = ref<string>('0:00')
+  const playingTimeText = computed(
+    () =>
+      `${Math.floor(elapsedSeconds.value / 60)}:${String(
+        elapsedSeconds.value % 60,
+      ).padStart(2, '0')}`,
+  )
   const updatePlayingTime = () => {
     elapsedSeconds.value += 1
-    playingTimeText.value = `${Math.floor(elapsedSeconds.value / 60)}:${String(
-      elapsedSeconds.value % 60,
-    ).padStart(2, '0')}`
   }
   const clear = () => {
     elapsedSeconds.value = 0
-    playingTimeText.value = '0:00'
     stop()
     intervalId.value = undefined
   }
@@ -39,12 +40,22 @@ const usePlayingTime = () => {
 }
 
 export const usePlayer = (songs: Song[]) => {
-  const { video, state, load, pause, setOnStateChange, loadByUrl } = useYoutube(
-    {
-      initialVideoId: songs[0]?.video.id,
-      startSeconds: songs[0]?.startAt ?? undefined,
-    },
-  )
+  const {
+    video,
+    state,
+    load,
+    pause,
+    setOnStateChange,
+    loadByUrl,
+    seekTo,
+    volume,
+    isMuted,
+    setVolume,
+    toggleMute,
+  } = useYoutube({
+    initialVideoId: songs[0]?.video.id,
+    startSeconds: songs[0]?.startAt ?? undefined,
+  })
 
   const playlist = ref<Song[]>(songs)
   // シャッフルに関連して元のデータが必要なため。
@@ -87,6 +98,7 @@ export const usePlayer = (songs: Song[]) => {
 
     return {
       totalTime: `${minutes}:${paddedSeconds}`,
+      totalSeconds: totalTimeSeconds,
     }
   })
 
@@ -179,6 +191,30 @@ export const usePlayer = (songs: Song[]) => {
     }
 
     start({ startIndex: prevIndex })
+  }
+
+  const seek = (seconds: number) => {
+    if (!nowPlaying.value) {
+      return
+    }
+
+    const totalSeconds = nowPlaying.value.endAt - nowPlaying.value.startAt
+    const clamped = Math.min(Math.max(0, Math.round(seconds)), totalSeconds)
+
+    seekTo(nowPlaying.value.startAt + clamped)
+    setPlayingTime(clamped)
+
+    // 次の曲に飛ぶタイマーはシーク後の残り時間で貼り直す。停止中は再生再開時に貼られるので不要
+    clearTimeout(timeoutId.value)
+    if (
+      timeoutHandler.value &&
+      (state.value === 'PLAYING' || state.value === 'BUFFERING')
+    ) {
+      timeoutId.value = window.setTimeout(
+        timeoutHandler.value,
+        (totalSeconds - clamped) * 1000,
+      )
+    }
   }
 
   const playShuffle = () => {
@@ -404,5 +440,11 @@ export const usePlayer = (songs: Song[]) => {
     shufflePlaylist,
     unshufflePlaylist,
     requestPictureInPicture,
+    volume,
+    isMuted,
+    setVolume,
+    toggleMute,
+    seek,
+    elapsedSeconds,
   }
 }

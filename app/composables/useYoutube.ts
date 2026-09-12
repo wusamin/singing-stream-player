@@ -20,6 +20,26 @@ export const useYoutube = (option?: Partial<Option>) => {
   const onStateChangeCallback = ref<
     ((event: YT.OnStateChangeEvent) => void) | null
   >(null)
+  const volume = ref<number>(100)
+  const isMuted = ref<boolean>(false)
+  let volumePollInterval: number | undefined
+
+  // プレーヤー側で音量が変更された場合（YouTube純正UIの操作等）にも追従させる
+  const syncVolumeState = () => {
+    if (!player.value) return
+    const currentVolume = player.value.getVolume()
+    if (typeof currentVolume === 'number' && currentVolume !== volume.value) {
+      volume.value = currentVolume
+    }
+    const currentMuted = player.value.isMuted()
+    if (currentMuted !== isMuted.value) {
+      isMuted.value = currentMuted
+    }
+  }
+
+  onUnmounted(() => {
+    clearInterval(volumePollInterval)
+  })
 
   onLoaded(async (instance) => {
     // なんかタイムアウトを入れるとうまくいくが、実際に何がどうなってるかはよくわからない
@@ -36,13 +56,18 @@ export const useYoutube = (option?: Partial<Option>) => {
         })
         p.addEventListener('onStateChange', (event) => {
           setState()
+          syncVolumeState()
           // コールバックが設定されていれば呼び出す
           if (onStateChangeCallback.value) {
             onStateChangeCallback.value(event)
           }
         })
+        p.addEventListener('onReady', () => {
+          syncVolumeState()
+        })
 
         player.value = p
+        volumePollInterval = window.setInterval(syncVolumeState, 500)
         if (option?.initialVideoId) {
           setTimeout(() => {
             p.cueVideoByUrl(
@@ -67,6 +92,10 @@ export const useYoutube = (option?: Partial<Option>) => {
     player.value?.loadVideoByUrl(url, startSeconds ?? 0)
   }
 
+  const seekTo = (seconds: number) => {
+    player.value?.seekTo(seconds, true)
+  }
+
   const pause = async () => {
     if (
       player.value?.getPlayerState() === YT.PlayerState.PAUSED ||
@@ -82,6 +111,29 @@ export const useYoutube = (option?: Partial<Option>) => {
     if (player.value?.getPlayerState() === YT.PlayerState.CUED) {
       player.value?.playVideo()
     }
+  }
+
+  const setVolume = (value: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(value)))
+    volume.value = clamped
+    player.value?.setVolume(clamped)
+    if (clamped === 0) {
+      isMuted.value = true
+      player.value?.mute()
+    } else if (isMuted.value) {
+      isMuted.value = false
+      player.value?.unMute()
+    }
+  }
+
+  const toggleMute = () => {
+    if (isMuted.value) {
+      isMuted.value = false
+      player.value?.unMute()
+      return
+    }
+    isMuted.value = true
+    player.value?.mute()
   }
 
   const state = ref<PlayerState>('UNSTARTED')
@@ -121,5 +173,18 @@ export const useYoutube = (option?: Partial<Option>) => {
     onStateChangeCallback.value = callback
   }
 
-  return { video, play, pause, load, loadByUrl, setOnStateChange, state }
+  return {
+    video,
+    play,
+    pause,
+    load,
+    loadByUrl,
+    seekTo,
+    setOnStateChange,
+    state,
+    volume,
+    isMuted,
+    setVolume,
+    toggleMute,
+  }
 }

@@ -18,7 +18,54 @@ const {
   unshufflePlaylist,
   isShuffled,
   requestPictureInPicture,
+  volume,
+  isMuted,
+  setVolume,
+  toggleMute,
+  seek,
+  elapsedSeconds,
 } = usePlayer(songs.value)
+
+const playedRatio = computed(() => {
+  const totalSeconds = playingTime.value?.totalSeconds
+  if (!totalSeconds) {
+    return 0
+  }
+  return Math.min(100, (elapsedSeconds.value / totalSeconds) * 100)
+})
+
+const seekByClick = (event: MouseEvent) => {
+  const totalSeconds = playingTime.value?.totalSeconds
+  if (!totalSeconds) {
+    return
+  }
+  const bar = event.currentTarget as HTMLElement
+  const rect = bar.getBoundingClientRect()
+  const ratio = (event.clientX - rect.left) / rect.width
+  seek(ratio * totalSeconds)
+}
+
+const volumeIcon = computed(() => {
+  if (isMuted.value || volume.value === 0) {
+    return 'material-symbols:volume-off'
+  }
+  if (volume.value < 50) {
+    return 'material-symbols:volume-down'
+  }
+  return 'material-symbols:volume-up'
+})
+
+const adjustVolume = (event: WheelEvent) => {
+  const step = 5
+  setVolume(volume.value + (event.deltaY < 0 ? step : -step))
+}
+
+const setVolumeByClick = (event: MouseEvent) => {
+  const bar = event.currentTarget as HTMLElement
+  const rect = bar.getBoundingClientRect()
+  const ratio = (event.clientX - rect.left) / rect.width
+  setVolume(ratio * 100)
+}
 const {
   visible: visibleMenu,
   show: showMenu,
@@ -51,7 +98,7 @@ const {
           <Icon name="ci:hamburger" class="w-8 h-8 text-gray-50" />
         </button>
       </div>
-      <div class="flex-1 w-full mt-2">
+      <div class="flex-1 w-full mt-2 lg:px-8 px-1">
         <div
           class="flex h-full flex-col lg:flex-row gap-2 justify-center w-full"
         >
@@ -238,8 +285,8 @@ const {
       </div>
     </div>
     <div class="w-full weak-color h-[88px] py-2">
-      <div class="w-full flex items-center gap-4 justify-center">
-        <div class="w-[140px] flex flex-row-reverse">
+      <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-4">
+        <div class="flex justify-end">
           <button
             @click="
               () => (isShuffled ? unshufflePlaylist() : shufflePlaylist())
@@ -252,7 +299,7 @@ const {
             />
           </button>
         </div>
-        <div class="flex items-center w-[140px] gap-4">
+        <div class="flex items-center gap-4">
           <button @click="prev" class="w-[36px] h-[36px]">
             <Icon
               name="material-symbols:skip-previous-outline"
@@ -278,7 +325,7 @@ const {
             />
           </button>
         </div>
-        <div class="flex items-center w-[140px] gap-4">
+        <div class="flex items-center gap-4">
           <button @click="playShuffle" class="w-[24px] h-[24px]">
             <Icon name="ix:random" class="w-full h-full hover:scale-[1.15]" />
           </button>
@@ -293,10 +340,47 @@ const {
               class="w-full h-full hover:scale-[1.15]"
             />
           </button>
+          <div class="flex items-center gap-2 ml-6">
+            <button
+              @click="toggleMute"
+              class="w-[24px] h-[24px] shrink-0"
+              title="ミュート切替"
+            >
+              <Icon
+                :name="volumeIcon"
+                class="w-full h-full hover:scale-[1.15]"
+              />
+            </button>
+            <div
+              class="volume-bar w-[80px] h-[6px] rounded-full bg-gray-300 relative cursor-pointer"
+              title="クリックまたはスクロールで音量調整"
+              @wheel.prevent="adjustVolume"
+              @click="setVolumeByClick"
+            >
+              <div
+                class="absolute top-0 left-0 h-full rounded-full accent-color"
+                :style="{ width: `${isMuted ? 0 : volume}%` }"
+              ></div>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="w-full text-center">
-        {{ playingTimeText }} / {{ playingTime?.totalTime ?? '0:00' }}
+      <div class="w-full flex items-center justify-center gap-3 px-4 mt-1">
+        <span class="tabular-nums">{{ playingTimeText }}</span>
+        <div
+          class="seek-bar flex-1 max-w-[480px] h-[6px] rounded-full bg-gray-300 relative"
+          :class="nowPlaying ? 'cursor-pointer' : ''"
+          title="クリックでシーク"
+          @click="seekByClick"
+        >
+          <div
+            class="absolute top-0 left-0 h-full rounded-full accent-color"
+            :style="{ width: `${playedRatio}%` }"
+          ></div>
+        </div>
+        <span class="tabular-nums">
+          {{ playingTime?.totalTime ?? '0:00' }}
+        </span>
       </div>
     </div>
   </div>
