@@ -1,14 +1,14 @@
 import * as R from 'remeda'
 import type { Song } from './useSong'
 
+export const formatPlayingTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
 const usePlayingTime = () => {
   const intervalId = ref<number | undefined>(undefined)
   const elapsedSeconds = ref<number>(0)
-  const playingTimeText = computed(
-    () =>
-      `${Math.floor(elapsedSeconds.value / 60)}:${String(
-        elapsedSeconds.value % 60,
-      ).padStart(2, '0')}`,
+  const playingTimeText = computed(() =>
+    formatPlayingTime(elapsedSeconds.value),
   )
   const updatePlayingTime = () => {
     elapsedSeconds.value += 1
@@ -92,12 +92,9 @@ export const usePlayer = (songs: Song[]) => {
       return null
     }
     const totalTimeSeconds = nowPlaying.value.endAt - nowPlaying.value.startAt
-    const minutes = Math.floor(totalTimeSeconds / 60)
-    const seconds = totalTimeSeconds % 60
-    const paddedSeconds = String(seconds).padStart(2, '0')
 
     return {
-      totalTime: `${minutes}:${paddedSeconds}`,
+      totalTime: formatPlayingTime(totalTimeSeconds),
       totalSeconds: totalTimeSeconds,
     }
   })

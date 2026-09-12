@@ -34,26 +34,32 @@ const playedRatio = computed(() => {
   return Math.min(100, (elapsedSeconds.value / totalSeconds) * 100)
 })
 
-const seekByClick = (event: MouseEvent) => {
+const seekSecondsFromEvent = (event: MouseEvent) => {
   const totalSeconds = playingTime.value?.totalSeconds
   if (!totalSeconds) {
-    return
+    return null
   }
   const bar = event.currentTarget as HTMLElement
   const rect = bar.getBoundingClientRect()
   const ratio = (event.clientX - rect.left) / rect.width
-  seek(ratio * totalSeconds)
+  return Math.min(Math.max(0, Math.round(ratio * totalSeconds)), totalSeconds)
 }
 
-const volumeIcon = computed(() => {
-  if (isMuted.value || volume.value === 0) {
-    return 'material-symbols:volume-off'
+const seekPreviewSeconds = ref<number | null>(null)
+
+const seekTitle = computed(() =>
+  seekPreviewSeconds.value === null
+    ? ''
+    : formatPlayingTime(seekPreviewSeconds.value),
+)
+
+const seekByClick = (event: MouseEvent) => {
+  const seconds = seekSecondsFromEvent(event)
+  if (seconds === null) {
+    return
   }
-  if (volume.value < 50) {
-    return 'material-symbols:volume-down'
-  }
-  return 'material-symbols:volume-up'
-})
+  seek(seconds)
+}
 
 const adjustVolume = (event: WheelEvent) => {
   const step = 5
@@ -344,16 +350,25 @@ const {
             <button
               @click="toggleMute"
               class="w-[24px] h-[24px] shrink-0"
-              title="ミュート切替"
             >
               <Icon
-                :name="volumeIcon"
+                v-if="isMuted || volume === 0"
+                name="material-symbols:volume-off"
+                class="w-full h-full hover:scale-[1.15]"
+              />
+              <Icon
+                v-else-if="volume < 50"
+                name="material-symbols:volume-down"
+                class="w-full h-full hover:scale-[1.15]"
+              />
+              <Icon
+                v-else
+                name="material-symbols:volume-up"
                 class="w-full h-full hover:scale-[1.15]"
               />
             </button>
             <div
               class="volume-bar w-[80px] h-[6px] rounded-full bg-gray-300 relative cursor-pointer"
-              title="クリックまたはスクロールで音量調整"
               @wheel.prevent="adjustVolume"
               @click="setVolumeByClick"
             >
@@ -366,19 +381,21 @@ const {
         </div>
       </div>
       <div class="w-full flex items-center justify-center gap-3 px-4 mt-1">
-        <span class="tabular-nums">{{ playingTimeText }}</span>
+        <span class="tabular-nums text-sm">{{ playingTimeText }}</span>
         <div
-          class="seek-bar flex-1 max-w-[480px] h-[6px] rounded-full bg-gray-300 relative"
+          class="seek-bar flex-1 max-w-[360px] h-[6px] rounded-full bg-gray-300 relative"
           :class="nowPlaying ? 'cursor-pointer' : ''"
-          title="クリックでシーク"
+          :title="seekTitle"
           @click="seekByClick"
+          @mousemove="seekPreviewSeconds = seekSecondsFromEvent($event)"
+          @mouseleave="seekPreviewSeconds = null"
         >
           <div
             class="absolute top-0 left-0 h-full rounded-full accent-color"
             :style="{ width: `${playedRatio}%` }"
           ></div>
         </div>
-        <span class="tabular-nums">
+        <span class="tabular-nums text-sm">
           {{ playingTime?.totalTime ?? '0:00' }}
         </span>
       </div>
