@@ -72,6 +72,16 @@ const setVolumeByClick = (event: MouseEvent) => {
   const ratio = (event.clientX - rect.left) / rect.width
   setVolume(ratio * 100)
 }
+
+const scrollToNowPlaying = () => {
+  if (!nowPlaying.value) {
+    return
+  }
+  // 行のidには曲のidを設定している
+  const row = document.getElementById(`${nowPlaying.value.id}`)
+  row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 const {
   visible: visibleMenu,
   show: showMenu,
@@ -334,6 +344,18 @@ const {
         <div class="flex items-center gap-4">
           <button @click="playShuffle" class="w-[24px] h-[24px]">
             <Icon name="ix:random" class="w-full h-full hover:scale-[1.15]" />
+          </button>
+          <button
+            @click="scrollToNowPlaying"
+            class="w-[24px] h-[24px]"
+            :class="nowPlaying ? '' : 'opacity-40 cursor-default'"
+            :disabled="!nowPlaying"
+            title="再生中の曲へ移動"
+          >
+            <Icon
+              name="material-symbols:my-location-outline"
+              class="w-full h-full hover:scale-[1.15]"
+            />
           </button>
           <button
             v-if="currentUser"
