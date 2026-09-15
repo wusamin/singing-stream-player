@@ -26,52 +26,30 @@ const {
   elapsedSeconds,
 } = usePlayer(songs.value)
 
-const playedRatio = computed(() => {
-  const totalSeconds = playingTime.value?.totalSeconds
-  if (!totalSeconds) {
-    return 0
-  }
-  return Math.min(100, (elapsedSeconds.value / totalSeconds) * 100)
+const {
+  playedRatio,
+  seekTitle,
+  seekByClick,
+  updateSeekPreview,
+  clearSeekPreview,
+} = useSeekBar({
+  totalSeconds: () => playingTime.value?.totalSeconds,
+  elapsedSeconds,
+  seek,
 })
 
-const seekSecondsFromEvent = (event: MouseEvent) => {
-  const totalSeconds = playingTime.value?.totalSeconds
-  if (!totalSeconds) {
-    return null
-  }
-  const bar = event.currentTarget as HTMLElement
-  const rect = bar.getBoundingClientRect()
-  const ratio = (event.clientX - rect.left) / rect.width
-  return Math.min(Math.max(0, Math.round(ratio * totalSeconds)), totalSeconds)
-}
+const { volumeRatio, volumeIcon, adjustVolume, setVolumeByClick } =
+  useVolumeBar({
+    volume,
+    isMuted,
+    setVolume,
+  })
 
-const seekPreviewSeconds = ref<number | null>(null)
-
-const seekTitle = computed(() =>
-  seekPreviewSeconds.value === null
-    ? ''
-    : formatPlayingTime(seekPreviewSeconds.value),
-)
-
-const seekByClick = (event: MouseEvent) => {
-  const seconds = seekSecondsFromEvent(event)
-  if (seconds === null) {
-    return
-  }
-  seek(seconds)
-}
-
-const adjustVolume = (event: WheelEvent) => {
-  const step = 5
-  setVolume(volume.value + (event.deltaY < 0 ? step : -step))
-}
-
-const setVolumeByClick = (event: MouseEvent) => {
-  const bar = event.currentTarget as HTMLElement
-  const rect = bar.getBoundingClientRect()
-  const ratio = (event.clientX - rect.left) / rect.width
-  setVolume(ratio * 100)
-}
+const {
+  visible: visibleMenu,
+  show: showMenu,
+  dismiss: dismissMenu,
+} = useHamburgerMenu()
 
 const scrollToNowPlaying = () => {
   if (!nowPlaying.value) {
@@ -81,12 +59,6 @@ const scrollToNowPlaying = () => {
   const row = document.getElementById(`${nowPlaying.value.id}`)
   row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
-
-const {
-  visible: visibleMenu,
-  show: showMenu,
-  dismiss: dismissMenu,
-} = useHamburgerMenu()
 </script>
 
 <template>
@@ -374,18 +346,7 @@ const {
               class="w-[24px] h-[24px] shrink-0"
             >
               <Icon
-                v-if="isMuted || volume === 0"
-                name="material-symbols:volume-off"
-                class="w-full h-full hover:scale-[1.15]"
-              />
-              <Icon
-                v-else-if="volume < 50"
-                name="material-symbols:volume-down"
-                class="w-full h-full hover:scale-[1.15]"
-              />
-              <Icon
-                v-else
-                name="material-symbols:volume-up"
+                :name="volumeIcon"
                 class="w-full h-full hover:scale-[1.15]"
               />
             </button>
@@ -396,7 +357,7 @@ const {
             >
               <div
                 class="absolute top-0 left-0 h-full rounded-full accent-color"
-                :style="{ width: `${isMuted ? 0 : volume}%` }"
+                :style="{ width: `${volumeRatio}%` }"
               ></div>
             </div>
           </div>
@@ -409,8 +370,8 @@ const {
           :class="nowPlaying ? 'cursor-pointer' : ''"
           :title="seekTitle"
           @click="seekByClick"
-          @mousemove="seekPreviewSeconds = seekSecondsFromEvent($event)"
-          @mouseleave="seekPreviewSeconds = null"
+          @mousemove="updateSeekPreview"
+          @mouseleave="clearSeekPreview"
         >
           <div
             class="absolute top-0 left-0 h-full rounded-full accent-color"

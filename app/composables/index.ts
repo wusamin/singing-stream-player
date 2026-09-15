@@ -1,5 +1,7 @@
 export * from './useHamburgerMenu'
 export * from './useModal'
 export * from './usePlayer'
+export * from './useSeekBar'
 export * from './useSong'
+export * from './useVolumeBar'
 export * from './useYoutube'
