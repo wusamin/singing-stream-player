@@ -356,7 +356,7 @@ const scrollToNowPlaying = () => {
               @click="setVolumeByClick"
             >
               <div
-                class="absolute top-0 left-0 h-full rounded-full accent-color"
+                class="absolute top-0 left-0 h-full rounded-full bar-fill"
                 :style="{ width: `${volumeRatio}%` }"
               ></div>
             </div>
@@ -374,7 +374,7 @@ const scrollToNowPlaying = () => {
           @mouseleave="clearSeekPreview"
         >
           <div
-            class="absolute top-0 left-0 h-full rounded-full accent-color"
+            class="absolute top-0 left-0 h-full rounded-full bar-fill"
             :style="{ width: `${playedRatio}%` }"
           ></div>
         </div>
@@ -401,6 +401,24 @@ const scrollToNowPlaying = () => {
 
 .weak-color {
   @apply bg-[#ffd8dd];
+}
+
+/* 見た目の太さはそのままに、当たり判定だけ上下に広げる */
+.seek-bar::before,
+.volume-bar::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.bar-fill {
+  @apply bg-gray-700;
+  transition: background-color 0.2s ease;
+}
+
+.seek-bar:hover .bar-fill,
+.volume-bar:hover .bar-fill {
+  @apply bg-[#d86b98];
 }
 
 .playlist-row {
