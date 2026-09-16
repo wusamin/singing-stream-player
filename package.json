@@ -6,9 +6,15 @@
     "build": "nuxt build",
     "dev": "nuxt dev --host",
     "preview": "nuxt preview",
+    "generate": "nuxt generate",
     "postinstall": "nuxt prepare",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit push --config=./drizzle.config.ts"
+    "db:migrate": "drizzle-kit push --config=./drizzle.config.ts",
+    "export:json": "tsx server/scripts/export-songs-json.ts",
+    "upload:json": "tsx server/scripts/upload-songs-json.ts",
+    "publish:json": "npm run export:json && npm run upload:json",
+    "deploy:rules": "tsx server/scripts/deploy-storage-rules.ts",
+    "auth:users": "tsx server/scripts/list-auth-users.ts"
   },
   "dependencies": {
     "@nuxt/icon": "^2.2.1",
@@ -33,6 +39,7 @@
     "drizzle-kit": "^0.31.5",
     "nuxt-anchorscroll": "^1.0.5",
     "prettier": "^3.6.2",
+    "tsx": "^4.20.3",
     "vue-tsc": "^3.1.2"
   }
 }

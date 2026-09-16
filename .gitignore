@@ -24,3 +24,5 @@ dist
 .firebase
 .nuxt
 .output
+.data
+firebase-debug.log
