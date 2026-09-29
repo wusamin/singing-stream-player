@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import type { User } from 'firebase/auth'
 import * as R from 'remeda'
 import { useUser } from './auth'
 
@@ -62,6 +63,36 @@ interface Option {
   channelId?: string
 }
 
+const STORAGE_PREFIX = 'songs/v1'
+
+const storageUrl = (fileName: string) => {
+  const bucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET
+  const path = encodeURIComponent(`${STORAGE_PREFIX}/${fileName}`)
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${path}?alt=media`
+}
+
+// ログイン済みなら private な動画を含む全件、未ログインなら公開分のみを読む
+// どちらを読めるかは storage.rules 側で担保されるので、ここでの出し分けは取得先の選択でしかない
+const fetchSongs = async (user: User | null): Promise<Response> => {
+  if (!user) {
+    return await $fetch<Response>(storageUrl('public.json'))
+  }
+
+  const idToken = await user.getIdToken()
+  try {
+    return await $fetch<Response>(storageUrl('private.json'), {
+      headers: { Authorization: `Firebase ${idToken}` },
+    })
+  } catch (error) {
+    // Google ログイン自体は誰でも通るので、許可されていないユーザーもここに到達する
+    // その場合は公開分だけ見せる。それ以外のエラーは握りつぶさない
+    if ((error as { status?: number }).status !== 403) {
+      throw error
+    }
+    return await $fetch<Response>(storageUrl('public.json'))
+  }
+}
+
 export const useSongs = async () => {
   const route = useRoute()
   const router = useRouter()
@@ -86,23 +117,15 @@ export const useSongs = async () => {
 
   const { currentUser } = useUser()
 
-  watch(currentUser, async () => {
-    if (!currentUser.value) {
-      return
-    }
-    await refresh()
-  })
+  // データ件数が少ないうちは、リクエスト回数を減らすために全件取得する
+  const { data, status, refresh } = await useAsyncData<Response>('songs', () =>
+    fetchSongs(currentUser.value),
+  )
 
-  // データ件数が少ないうちは、APIのコール回数を減らすために全権取得する
-  const { data, status, refresh } = useFetch<Response>('/api/songs', {
-    server: true,
-    onRequest: async ({ options }) => {
-      if (!currentUser.value) {
-        return
-      }
-      const idToken = await currentUser.value.getIdToken()
-      options.headers.set('Authorization', `Bearer ${idToken}`)
-    },
+  // ログインで private が見えるようになり、ログアウトで見えなくなるので、
+  // どちらの向きの変化でも取得し直す
+  watch(currentUser, async () => {
+    await refresh()
   })
 
   const channelsMap = computed(() => {

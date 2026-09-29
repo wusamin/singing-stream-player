@@ -117,7 +117,3 @@ export const listSongs = async (input: Input): Promise<Result> => {
     ),
   }
 }
-
-const isAuthenticated = (): boolean => {
-  return true
-}
