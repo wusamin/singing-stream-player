@@ -206,13 +206,16 @@ export const useSongs = async () => {
     await refresh()
   })
 
-  const channelsMap = computed(() => {
-    const map: Record<string, Response['channels'][0]> = {}
-    data.value?.channels.forEach((channel) => {
-      map[channel.id] = channel
-    })
-    return map
-  })
+  const channelsMap = computed(() =>
+    R.reduce(
+      data.value?.channels ?? [],
+      (acc, channel) => {
+        acc[channel.id] = channel
+        return acc
+      },
+      {} as Record<string, Response['channels'][0]>,
+    ),
+  )
 
   const videosMap = computed(() => {
     const map: Record<string, Response['videos'][0]> = {}

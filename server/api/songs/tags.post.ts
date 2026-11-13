@@ -1,7 +1,7 @@
 import { and, inArray } from 'drizzle-orm'
 import * as R from 'remeda'
 import { db } from '../../db'
-import { songTags, songs, tags } from '../../db/schema'
+import { songs, songTags, tags } from '../../db/schema'
 
 interface Body {
   songIds: string[]

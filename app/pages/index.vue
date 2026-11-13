@@ -444,7 +444,9 @@ const scrollToNowPlaying = () => {
       </div>
     </div>
     <div class="w-full weak-color h-[88px] py-2">
-      <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-4">
+      <div
+        class="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 px-2 sm:px-4"
+      >
         <div class="flex justify-end">
           <button
             @click="
@@ -458,7 +460,7 @@ const scrollToNowPlaying = () => {
             />
           </button>
         </div>
-        <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2 sm:gap-4">
           <button @click="prev" class="w-[36px] h-[36px]">
             <Icon
               name="material-symbols:skip-previous-outline"
@@ -484,13 +486,13 @@ const scrollToNowPlaying = () => {
             />
           </button>
         </div>
-        <div class="flex items-center gap-4">
-          <button @click="playShuffle" class="w-[24px] h-[24px]">
+        <div class="flex items-center gap-2 sm:gap-4 min-w-0">
+          <button @click="playShuffle" class="w-[24px] h-[24px] shrink-0">
             <Icon name="ix:random" class="w-full h-full hover:scale-[1.15]" />
           </button>
           <button
             @click="scrollToNowPlaying"
-            class="w-[24px] h-[24px]"
+            class="w-[24px] h-[24px] shrink-0"
             :class="nowPlaying ? '' : 'opacity-40 cursor-default'"
             :disabled="!nowPlaying"
             title="再生中の曲へ移動"
@@ -503,7 +505,7 @@ const scrollToNowPlaying = () => {
           <button
             v-if="currentUser"
             @click="requestPictureInPicture"
-            class="w-[24px] h-[24px]"
+            class="w-[24px] h-[24px] shrink-0"
             title="Picture-in-Picture"
           >
             <Icon
@@ -511,7 +513,9 @@ const scrollToNowPlaying = () => {
               class="w-full h-full hover:scale-[1.15]"
             />
           </button>
-          <div class="flex items-center gap-2 ml-6">
+          <div
+            class="hidden sm:flex items-center gap-2 ml-2 lg:ml-6 flex-1 min-w-0"
+          >
             <button @click="toggleMute" class="w-[24px] h-[24px] shrink-0">
               <Icon
                 :name="volumeIcon"
@@ -519,7 +523,7 @@ const scrollToNowPlaying = () => {
               />
             </button>
             <div
-              class="volume-bar w-[80px] h-[6px] rounded-full bg-gray-300 relative cursor-pointer"
+              class="volume-bar flex-1 min-w-[48px] max-w-[80px] h-[6px] rounded-full bg-gray-300 relative cursor-pointer"
               @wheel.prevent="adjustVolume"
               @click="setVolumeByClick"
             >
