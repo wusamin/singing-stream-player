@@ -76,6 +76,30 @@ export const usePlayer = (songs: Song[]) => {
     }
   }
 
+  // 絞り込み条件の変更に追従させる。再生中の曲は止めず、次の曲から新しい一覧に従う
+  // 再生中の曲が一覧から外れた場合、next は新しい一覧の先頭から再生する
+  const syncPlaylist = (_playlist: Song[]) => {
+    songsRef.value = _playlist
+    if (!isShuffleEnabled.value) {
+      playlist.value = _playlist
+      return
+    }
+    // シャッフル中は再生中の曲を先頭に残し、残りをシャッフルする（shufflePlaylist と同じ並べ方）
+    const current = nowPlaying.value
+    const isCurrentIncluded =
+      current !== null && _playlist.some((s) => s.id === current.id)
+    playlist.value = isCurrentIncluded
+      ? [
+          current,
+          ...R.pipe(
+            _playlist,
+            R.filter((s) => s.id !== current.id),
+            R.shuffle(),
+          ),
+        ]
+      : R.shuffle(_playlist)
+  }
+
   const {
     playingTimeText,
     start: startPlayingText,
@@ -173,6 +197,12 @@ export const usePlayer = (songs: Song[]) => {
     const currentIndex = playlist.value.findIndex(
       (song) => song.id === nowPlaying.value?.id,
     )
+
+    // 絞り込みで再生中の曲がプレイリストから外れている場合は、前の曲が定まらないので頭出しだけする
+    if (currentIndex < 0) {
+      seek(0)
+      return
+    }
 
     if (3 < elapsedSeconds.value) {
       start({ startIndex: currentIndex })
@@ -432,6 +462,7 @@ export const usePlayer = (songs: Song[]) => {
     playingTimeText,
     playerState: state,
     setPlaylist,
+    syncPlaylist,
     playShuffle,
     isShuffled,
     shufflePlaylist,

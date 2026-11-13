@@ -1,12 +1,8 @@
 import { getAuth } from 'firebase-admin/auth'
-import type { Channel, Song, Video } from '../../domain'
 import { listSongs } from '../../domain'
 
-interface Response {
-  data: Song[]
-  videos: Video[]
-  channels: Channel[]
-}
+// 配信している JSON と同じ構造を返す
+type Response = Awaited<ReturnType<typeof listSongs>>
 
 interface Input {
   channelIds?: string

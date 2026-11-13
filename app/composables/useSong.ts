@@ -29,6 +29,12 @@ export interface Song {
   startAt: number
   endAt: number
   duration: string
+  tags: Tag[]
+}
+
+export interface Tag {
+  id: string
+  name: string
 }
 
 type Response = {
@@ -41,6 +47,8 @@ type Response = {
     }
     startAt: number
     endAt: number
+    // タグ追加前に書き出された JSON には存在しない
+    tagIds?: string[]
   }[]
   videos: {
     id: string
@@ -56,11 +64,43 @@ type Response = {
       fanMark: string
     }
   }[]
+  tags?: Tag[]
 }
 
 interface Option {
   channelIds?: string[]
   channelId?: string
+  // OR 条件。空なら絞り込まない
+  tagIds: string[]
+}
+
+const ALL_CHANNELS = 'all-channels'
+
+// チャンネルとタグは AND、タグ同士は OR で絞り込む
+const matchesCondition = (
+  song: { video: { channelId: string }; tagIds: string[] },
+  condition: Option,
+): boolean => {
+  if (
+    condition.channelId !== undefined &&
+    condition.channelId !== ALL_CHANNELS &&
+    song.video.channelId !== condition.channelId
+  ) {
+    return false
+  }
+  if (condition.tagIds.length === 0) {
+    return true
+  }
+  return song.tagIds.some((tagId) => condition.tagIds.includes(tagId))
+}
+
+// URL クエリは ?tags=a,b の形で持つ
+const parseTagsQuery = (value: unknown): string[] => {
+  const raw = Array.isArray(value) ? value.join(',') : value
+  if (typeof raw !== 'string' || raw === '') {
+    return []
+  }
+  return R.unique(raw.split(',').filter((i) => i !== ''))
 }
 
 const STORAGE_PREFIX = 'songs/v1'
@@ -73,7 +113,7 @@ const storageUrl = (fileName: string) => {
 
 // ログイン済みなら private な動画を含む全件、未ログインなら公開分のみを読む
 // どちらを読めるかは storage.rules 側で担保されるので、ここでの出し分けは取得先の選択でしかない
-const fetchSongs = async (user: User | null): Promise<Response> => {
+const fetchSongsFromStorage = async (user: User | null): Promise<Response> => {
   if (!user) {
     return await $fetch<Response>(storageUrl('public.json'))
   }
@@ -93,6 +133,23 @@ const fetchSongs = async (user: User | null): Promise<Response> => {
   }
 }
 
+// 開発サーバーでは publish せずに DB の内容を確認できるよう、開発専用の /api/songs から直接読む
+// Storage 経由の挙動を確かめたいときは VITE_SONGS_SOURCE=storage で切り替える
+// import.meta.dev は generate 時に false になるので、本番のバンドルにはこの分岐は残らない
+export const useDevApi =
+  import.meta.dev && import.meta.env.VITE_SONGS_SOURCE !== 'storage'
+
+const fetchSongsFromDevApi = async (user: User | null): Promise<Response> => {
+  // API 側は有効な ID トークンがあれば private を含めて返す（UID 許可リストは見ない）
+  const idToken = user ? await user.getIdToken() : null
+  return await $fetch<Response>('/api/songs', {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+  })
+}
+
+const fetchSongs = (user: User | null): Promise<Response> =>
+  useDevApi ? fetchSongsFromDevApi(user) : fetchSongsFromStorage(user)
+
 export const useSongs = async () => {
   const route = useRoute()
   const router = useRouter()
@@ -101,6 +158,7 @@ export const useSongs = async () => {
     channelId: route.query.channelId
       ? String(route.query.channelId)
       : 'unohananonochi',
+    tagIds: parseTagsQuery(route.query.tags),
   })
 
   watch(
@@ -114,6 +172,26 @@ export const useSongs = async () => {
       })
     },
   )
+
+  watch(
+    () => searchCondition.value.tagIds,
+    (newTagIds) => {
+      router.replace({
+        query: {
+          ...route.query,
+          tags: newTagIds.length > 0 ? newTagIds.join(',') : undefined,
+        },
+      })
+    },
+    { deep: true },
+  )
+
+  const toggleTag = (tagId: string) => {
+    const current = searchCondition.value.tagIds
+    searchCondition.value.tagIds = current.includes(tagId)
+      ? current.filter((i) => i !== tagId)
+      : [...current, tagId]
+  }
 
   const { currentUser } = useUser()
 
@@ -144,6 +222,14 @@ export const useSongs = async () => {
     return map
   })
 
+  const tagsMap = computed(() => {
+    const map: Record<string, Tag> = {}
+    data.value?.tags?.forEach((tag) => {
+      map[tag.id] = tag
+    })
+    return map
+  })
+
   return {
     songs: computed((): Song[] => {
       return R.pipe(
@@ -153,14 +239,9 @@ export const useSongs = async () => {
           if (!video) {
             throw new Error(`Video not found: ${song.videoId}`)
           }
-          return { ...song, video }
+          return { ...song, tagIds: song.tagIds ?? [], video }
         }),
-        // 検索条件が増えてきたら切り出した方がいいかも
-        R.filter((i) =>
-          searchCondition.value?.channelId !== 'all-channels'
-            ? i.video.channelId === searchCondition.value.channelId
-            : true,
-        ),
+        R.filter((i) => matchesCondition(i, searchCondition.value)),
         R.map((i): Song => {
           const channel = channelsMap.value[i.video.channelId]
           if (!channel) {
@@ -168,6 +249,11 @@ export const useSongs = async () => {
           }
           return {
             ...i,
+            // タグは表示用の付加情報なので、解決できないものは落とすだけにする
+            tags: i.tagIds.flatMap((tagId) => {
+              const tag = tagsMap.value[tagId]
+              return tag ? [tag] : []
+            }),
             video: {
               ...i.video,
               publishedAt: dayjs(i.video.publishedAt),
@@ -195,5 +281,8 @@ export const useSongs = async () => {
     status,
     searchCondition,
     channels: computed(() => data.value?.channels ?? []),
+    tags: computed(() => data.value?.tags ?? []),
+    refresh,
+    toggleTag,
   }
 }

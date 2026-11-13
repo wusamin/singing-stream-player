@@ -2,7 +2,11 @@
 import { useUser } from '~/composables/auth'
 
 const { currentUser } = useUser()
-const { songs, status, channels, searchCondition } = await useSongs()
+const { songs, status, channels, tags, searchCondition, toggleTag, refresh } =
+  await useSongs()
+
+// ローカル（開発サーバー）でログインしているときだけ使えるタグ編集
+const tagEditor = useTagEditor({ currentUser, onSaved: refresh })
 const {
   start,
   nowPlaying,
@@ -24,7 +28,11 @@ const {
   toggleMute,
   seek,
   elapsedSeconds,
+  syncPlaylist,
 } = usePlayer(songs.value)
+
+// チャンネルやタグで絞り込んだら、シャッフル再生や次の曲もその一覧に従わせる
+watch(songs, (newSongs) => syncPlaylist(newSongs))
 
 const {
   playedRatio,
@@ -63,6 +71,18 @@ const scrollToNowPlaying = () => {
 
 <template>
   <HamburgerMenu :visible="visibleMenu" :dismiss="dismissMenu" />
+  <TagEditorModal
+    v-if="tagEditor.target.value"
+    :song="tagEditor.target.value"
+    :all-tags="tagEditor.allTags.value"
+    :selected-tag-ids="tagEditor.selectedTagIds.value"
+    :loading="tagEditor.loading.value"
+    :saving="tagEditor.saving.value"
+    :error-message="tagEditor.errorMessage.value"
+    @toggle="tagEditor.toggle"
+    @save="tagEditor.save"
+    @close="tagEditor.close"
+  />
   <div class="h-svh flex flex-col bg-[#F4F5F7]">
     <div class="flex flex-col h-full flex-1">
       <div
@@ -169,104 +189,146 @@ const scrollToNowPlaying = () => {
               </div>
             </div>
           </div>
-          <div
-            class="flex-1 overflow-y-scroll relative w-full rounded-sm lg:ml-2"
-          >
-            <table class="absolute w-full bg-[#ffffff] table-fixed">
-              <thead>
-                <tr>
-                  <th class="w-[40px] playlist-header"></th>
-                  <th class="min-w-[280px] playlist-header"></th>
-                  <th class="w-[45px] playlist-header text-center">
-                    <Icon
-                      name="mdi:clock-time-three-outline"
-                      class="w-[20px] h-[20px]"
-                    />
-                  </th>
-                  <th
-                    v-if="
-                      searchCondition.channelId === undefined ||
-                      searchCondition.channelId === 'all-channels'
-                    "
-                    class="w-[140px] playlist-header"
-                  ></th>
-                  <th class="w-[140px] playlist-header hidden md:table-cell">
-                    配信日
-                  </th>
-                  <th
-                    class="min-w-[240px] playlist-header hidden md:table-cell"
+          <div class="flex-1 min-h-0 flex flex-col w-full lg:ml-2">
+            <SongFilter
+              v-if="tags.length > 0 || searchCondition.tagIds.length > 0"
+              v-model:tag-ids="searchCondition.tagIds"
+              :tags="tags"
+            />
+            <div class="flex-1 overflow-y-scroll relative w-full rounded-sm">
+              <table class="absolute w-full bg-[#ffffff] table-fixed">
+                <thead>
+                  <tr>
+                    <th class="w-[40px] playlist-header"></th>
+                    <th class="min-w-[280px] playlist-header"></th>
+                    <th class="w-[45px] playlist-header text-center">
+                      <Icon
+                        name="mdi:clock-time-three-outline"
+                        class="w-[20px] h-[20px]"
+                      />
+                    </th>
+                    <th
+                      v-if="
+                        searchCondition.channelId === undefined ||
+                        searchCondition.channelId === 'all-channels'
+                      "
+                      class="w-[140px] playlist-header"
+                    ></th>
+                    <th class="w-[140px] playlist-header hidden md:table-cell">
+                      配信日
+                    </th>
+                    <th
+                      class="min-w-[240px] playlist-header hidden md:table-cell"
+                    >
+                      配信
+                    </th>
+                  </tr>
+                </thead>
+                <tbody v-if="status === 'success'">
+                  <tr
+                    v-for="(song, index) in songs"
+                    :id="`${song.id}`"
+                    :key="song.id"
+                    :class="nowPlaying?.id === song.id ? 'bg-red-50' : ''"
+                    class="border-b-2 playlist-row"
                   >
-                    配信
-                  </th>
-                </tr>
-              </thead>
-              <tbody v-if="status === 'success'">
-                <tr
-                  v-for="(song, index) in songs"
-                  :id="`${song.id}`"
-                  :key="song.id"
-                  :class="nowPlaying?.id === song.id ? 'bg-red-50' : ''"
-                  class="border-b-2 playlist-row"
-                >
-                  <td class="text-center align-middle">
-                    <button
-                      @click="
-                        () => start({ startIndex: index, playlist: songs })
+                    <td class="text-center align-middle">
+                      <button
+                        @click="
+                          () => start({ startIndex: index, playlist: songs })
+                        "
+                      >
+                        <Icon
+                          name="material-symbols:play-circle-outline"
+                          class="size-8"
+                          :class="
+                            nowPlaying?.id === song.id ? 'accent-color' : ''
+                          "
+                        />
+                      </button>
+                    </td>
+                    <td
+                      class="border-l px-2 py-2 relative"
+                      :class="
+                        nowPlaying?.id === song.id ? 'text-[#d86b98]' : ''
                       "
                     >
-                      <Icon
-                        name="material-symbols:play-circle-outline"
-                        class="size-8"
-                        :class="
-                          nowPlaying?.id === song.id ? 'accent-color' : ''
-                        "
-                      />
-                    </button>
-                  </td>
-                  <td
-                    class="border-l px-2 py-2"
-                    :class="nowPlaying?.id === song.id ? 'text-[#d86b98]' : ''"
-                  >
-                    <div class="text-lg font-bold">{{ song.meta.title }}</div>
-                    <div class="text-sm">{{ song.meta.artist }}</div>
-                    <div class="mt-2 text-sm md:hidden">
-                      {{ song.video.title }}
-                    </div>
-                    <div
-                      class="mt-1 text-sm md:hidden text-nowrap text-ellipsis overflow-hidden w-full"
+                      <button
+                        v-if="tagEditor.canEdit.value"
+                        class="tag-edit-button"
+                        title="タグを編集"
+                        @click="tagEditor.open(song)"
+                      >
+                        <Icon
+                          name="material-symbols:sell-outline"
+                          class="w-[18px] h-[18px]"
+                        />
+                      </button>
+                      <div class="text-lg font-bold">{{ song.meta.title }}</div>
+                      <div class="text-sm">{{ song.meta.artist }}</div>
+                      <div
+                        v-if="song.tags.length > 0"
+                        class="mt-1 flex flex-wrap gap-1"
+                      >
+                        <button
+                          v-for="tag in song.tags"
+                          :key="tag.id"
+                          class="tag-badge"
+                          :class="
+                            searchCondition.tagIds.includes(tag.id)
+                              ? 'tag-chip-active'
+                              : ''
+                          "
+                          @click="toggleTag(tag.id)"
+                        >
+                          {{ tag.name }}
+                        </button>
+                      </div>
+                      <div class="mt-2 text-sm md:hidden">
+                        {{ song.video.title }}
+                      </div>
+                      <div
+                        class="mt-1 text-sm md:hidden text-nowrap text-ellipsis overflow-hidden w-full"
+                      >
+                        {{ song.video.publishedAt.format('YYYY年MM月DD日') }}
+                      </div>
+                    </td>
+                    <td>
+                      {{ song.duration }}
+                    </td>
+                    <td
+                      v-if="
+                        searchCondition.channelId === undefined ||
+                        searchCondition.channelId === 'all-channels'
+                      "
+                      class="text-sm"
                     >
+                      {{ song.video.channel.owner.fanMark }}
+                      {{ song.video.channel.owner.displayName }}
+                    </td>
+                    <td class="hidden md:table-cell text-sm">
                       {{ song.video.publishedAt.format('YYYY年MM月DD日') }}
-                    </div>
-                  </td>
-                  <td>
-                    {{ song.duration }}
-                  </td>
-                  <td
-                    v-if="
-                      searchCondition.channelId === undefined ||
-                      searchCondition.channelId === 'all-channels'
-                    "
-                    class="text-sm"
-                  >
-                    {{ song.video.channel.owner.fanMark }}
-                    {{ song.video.channel.owner.displayName }}
-                  </td>
-                  <td class="hidden md:table-cell text-sm">
-                    {{ song.video.publishedAt.format('YYYY年MM月DD日') }}
-                  </td>
-                  <td
-                    class="text-nowrap text-ellipsis overflow-hidden w-[200px] max-w-0 hidden md:table-cell text-sm"
-                  >
-                    {{ song.video.title }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <div
-              v-if="status !== 'success'"
-              class="w-full flex items-center justify-center"
-            >
-              <div class="loading mt-10"></div>
+                    </td>
+                    <td
+                      class="text-nowrap text-ellipsis overflow-hidden w-[200px] max-w-0 hidden md:table-cell text-sm"
+                    >
+                      {{ song.video.title }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div
+                v-if="status !== 'success'"
+                class="w-full flex items-center justify-center"
+              >
+                <div class="loading mt-10"></div>
+              </div>
+              <div
+                v-else-if="songs.length === 0"
+                class="absolute top-[56px] w-full text-center text-gray-500"
+              >
+                条件に一致する曲はありません
+              </div>
             </div>
           </div>
         </div>
@@ -341,10 +403,7 @@ const scrollToNowPlaying = () => {
             />
           </button>
           <div class="flex items-center gap-2 ml-6">
-            <button
-              @click="toggleMute"
-              class="w-[24px] h-[24px] shrink-0"
-            >
+            <button @click="toggleMute" class="w-[24px] h-[24px] shrink-0">
               <Icon
                 :name="volumeIcon"
                 class="w-full h-full hover:scale-[1.15]"
@@ -399,6 +458,15 @@ const scrollToNowPlaying = () => {
   @apply bg-[#d86b98];
 }
 
+.tag-badge {
+  @apply rounded-full bg-[#ffd8dd] px-2 text-xs text-gray-700;
+}
+
+.tag-chip-active,
+.tag-chip-active:hover {
+  @apply bg-[#d86b98] text-white;
+}
+
 .weak-color {
   @apply bg-[#ffd8dd];
 }
@@ -427,6 +495,21 @@ const scrollToNowPlaying = () => {
 
 .playlist-row:hover {
   @apply bg-gray-100;
+}
+
+/* 行にホバーしたときだけ出す。キーボード操作でフォーカスした場合も見えるようにする */
+.tag-edit-button {
+  @apply absolute top-1 right-1 flex items-center gap-1 rounded-full bg-white/90 p-1 text-gray-600 shadow-sm opacity-0;
+  transition: opacity 0.2s ease;
+}
+
+.playlist-row:hover .tag-edit-button,
+.tag-edit-button:focus-visible {
+  @apply opacity-100;
+}
+
+.tag-edit-button:hover {
+  @apply text-[#d86b98];
 }
 
 ::-webkit-scrollbar {
