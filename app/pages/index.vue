@@ -7,6 +7,17 @@ const { songs, status, channels, tags, searchCondition, toggleTag, refresh } =
 
 // ローカル（開発サーバー）でログインしているときだけ使えるタグ編集
 const tagEditor = useTagEditor({ currentUser, onSaved: refresh })
+// 編集モード。今はタグの付け外しのみだが、再生時間などの編集もここに足していく想定
+const editMode = useEditMode({ canEdit: tagEditor.canEdit })
+// 編集モードで複数の曲をまとめて操作するための選択
+const selection = useSongSelection(songs)
+
+// 編集モードを抜けたら選択も解除する
+watch(editMode.active, (active) => {
+  if (!active) {
+    selection.clear()
+  }
+})
 const {
   start,
   nowPlaying,
@@ -72,10 +83,11 @@ const scrollToNowPlaying = () => {
 <template>
   <HamburgerMenu :visible="visibleMenu" :dismiss="dismissMenu" />
   <TagEditorModal
-    v-if="tagEditor.target.value"
-    :song="tagEditor.target.value"
+    v-if="tagEditor.isOpen.value"
+    :songs="tagEditor.targets.value"
     :all-tags="tagEditor.allTags.value"
-    :selected-tag-ids="tagEditor.selectedTagIds.value"
+    :state-of="tagEditor.stateOf"
+    :has-changes="tagEditor.hasChanges.value"
     :loading="tagEditor.loading.value"
     :saving="tagEditor.saving.value"
     :error-message="tagEditor.errorMessage.value"
@@ -190,15 +202,60 @@ const scrollToNowPlaying = () => {
             </div>
           </div>
           <div class="flex-1 min-h-0 flex flex-col w-full lg:ml-2">
-            <SongFilter
-              v-if="tags.length > 0 || searchCondition.tagIds.length > 0"
-              v-model:tag-ids="searchCondition.tagIds"
-              :tags="tags"
-            />
+            <div class="flex items-start gap-2">
+              <SongFilter
+                v-if="tags.length > 0 || searchCondition.tagIds.length > 0"
+                v-model:tag-ids="searchCondition.tagIds"
+                :tags="tags"
+                class="flex-1 min-w-0"
+              />
+              <button
+                v-if="tagEditor.canEdit.value"
+                class="edit-mode-button ml-auto"
+                :class="editMode.active.value ? 'edit-mode-active' : ''"
+                :aria-pressed="editMode.active.value"
+                @click="editMode.toggle"
+              >
+                <Icon
+                  name="material-symbols:edit-outline"
+                  class="w-[20px] h-[20px]"
+                />
+                {{ editMode.active.value ? '完了' : '編集' }}
+              </button>
+            </div>
             <div class="flex-1 overflow-y-scroll relative w-full rounded-sm">
               <table class="absolute w-full bg-[#ffffff] table-fixed">
                 <thead>
                   <tr>
+                    <th
+                      v-if="editMode.active.value"
+                      class="w-[40px] playlist-header text-center"
+                    >
+                      <button
+                        role="checkbox"
+                        :aria-checked="
+                          selection.allSelected.value
+                            ? 'true'
+                            : selection.someSelected.value
+                              ? 'mixed'
+                              : 'false'
+                        "
+                        title="すべて選択"
+                        class="select-checkbox"
+                        @click="selection.toggleAll"
+                      >
+                        <Icon
+                          :name="
+                            selection.allSelected.value
+                              ? 'material-symbols:check-box'
+                              : selection.someSelected.value
+                                ? 'material-symbols:indeterminate-check-box'
+                                : 'material-symbols:check-box-outline-blank'
+                          "
+                          class="w-[22px] h-[22px]"
+                        />
+                      </button>
+                    </th>
                     <th class="w-[40px] playlist-header"></th>
                     <th class="min-w-[280px] playlist-header"></th>
                     <th class="w-[45px] playlist-header text-center">
@@ -229,9 +286,36 @@ const scrollToNowPlaying = () => {
                     v-for="(song, index) in songs"
                     :id="`${song.id}`"
                     :key="song.id"
-                    :class="nowPlaying?.id === song.id ? 'bg-red-50' : ''"
+                    :class="[
+                      nowPlaying?.id === song.id ? 'bg-red-50' : '',
+                      selection.isSelected(song.id) ? 'row-selected' : '',
+                    ]"
                     class="border-b-2 playlist-row"
                   >
+                    <td
+                      v-if="editMode.active.value"
+                      class="text-center align-middle"
+                    >
+                      <!-- シフトクリックで範囲選択する。ネイティブの checkbox はクリック時に自分で状態を変えてしまい選択状態と食い違うため、ボタンで描く -->
+                      <button
+                        role="checkbox"
+                        :aria-checked="selection.isSelected(song.id)"
+                        class="select-checkbox"
+                        @click="
+                          (event: MouseEvent) =>
+                            selection.toggle(song.id, event.shiftKey)
+                        "
+                      >
+                        <Icon
+                          :name="
+                            selection.isSelected(song.id)
+                              ? 'material-symbols:check-box'
+                              : 'material-symbols:check-box-outline-blank'
+                          "
+                          class="w-[22px] h-[22px]"
+                        />
+                      </button>
+                    </td>
                     <td class="text-center align-middle">
                       <button
                         @click="
@@ -254,10 +338,10 @@ const scrollToNowPlaying = () => {
                       "
                     >
                       <button
-                        v-if="tagEditor.canEdit.value"
+                        v-if="tagEditor.canEdit.value && !editMode.active.value"
                         class="tag-edit-button"
                         title="タグを編集"
-                        @click="tagEditor.open(song)"
+                        @click="tagEditor.open([song])"
                       >
                         <Icon
                           name="material-symbols:sell-outline"
@@ -329,6 +413,31 @@ const scrollToNowPlaying = () => {
               >
                 条件に一致する曲はありません
               </div>
+            </div>
+            <div v-if="editMode.active.value" class="edit-bar">
+              <span class="text-sm">
+                {{ selection.selectedSongs.value.length }}曲を選択中
+              </span>
+              <button
+                v-if="selection.selectedSongs.value.length > 0"
+                class="text-sm text-gray-500 underline hover:text-[#d86b98]"
+                @click="selection.clear"
+              >
+                選択解除
+              </button>
+              <button
+                class="ml-auto rounded-md bg-[#d86b98] px-3 py-1 text-sm text-white disabled:opacity-50"
+                :disabled="selection.selectedSongs.value.length === 0"
+                @click="tagEditor.open(selection.selectedSongs.value)"
+              >
+                タグを編集
+              </button>
+              <button
+                class="rounded-md px-3 py-1 text-sm hover:bg-gray-100"
+                @click="editMode.finish"
+              >
+                完了
+              </button>
             </div>
           </div>
         </div>
@@ -510,6 +619,32 @@ const scrollToNowPlaying = () => {
 
 .tag-edit-button:hover {
   @apply text-[#d86b98];
+}
+
+.edit-mode-button {
+  @apply mb-2 flex h-[36px] shrink-0 items-center gap-1 rounded-sm bg-white px-3 text-sm font-medium hover:text-[#d86b98];
+}
+
+.edit-mode-active {
+  @apply bg-[#d86b98] text-white hover:text-white;
+}
+
+.select-checkbox {
+  @apply flex items-center justify-center w-full text-gray-500 hover:text-[#d86b98];
+}
+
+.select-checkbox[aria-checked='true'],
+.select-checkbox[aria-checked='mixed'] {
+  @apply text-[#d86b98];
+}
+
+.row-selected,
+.row-selected:hover {
+  @apply bg-[#fff0f3];
+}
+
+.edit-bar {
+  @apply flex items-center gap-3 rounded-sm bg-white px-3 py-2 mt-2 shadow-sm;
 }
 
 ::-webkit-scrollbar {
