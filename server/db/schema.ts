@@ -4,6 +4,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -26,11 +27,44 @@ export const songs = pgTable('songs', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
-export const songsRelations = relations(songs, ({ one }) => ({
+export const songsRelations = relations(songs, ({ one, many }) => ({
   videoMeta: one(videoMetas, {
     fields: [songs.videoMetaId],
     references: [videoMetas.id],
   }),
+  songTags: many(songTags),
+}))
+
+// 曲単位で付けるタグ。id は URL クエリにもそのまま使うので slug にしている
+export const tags = pgTable('tags', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  // フロントでの表示順
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+export const songTags = pgTable(
+  'song_tags',
+  {
+    songId: uuid('song_id')
+      .notNull()
+      .references(() => songs.id, { onDelete: 'cascade' }),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.songId, table.tagId] })],
+)
+
+export const tagsRelations = relations(tags, ({ many }) => ({
+  songTags: many(songTags),
+}))
+
+export const songTagsRelations = relations(songTags, ({ one }) => ({
+  song: one(songs, { fields: [songTags.songId], references: [songs.id] }),
+  tag: one(tags, { fields: [songTags.tagId], references: [tags.id] }),
 }))
 
 export const videoMetas = pgTable(
