@@ -32,8 +32,6 @@ export interface Song {
   tags: Tag[]
   // 名寄せ先の楽曲。未名寄せなら null
   work: Work | null
-  // チャンネルとタグの条件で、同じ楽曲が一覧に何曲あるか（自分を含む）
-  sameWorkCount: number
 }
 
 export interface Tag {
@@ -93,7 +91,7 @@ interface Option {
 const ALL_CHANNELS = 'all-channels'
 
 // チャンネルとタグは AND、タグ同士は OR で絞り込む。楽曲の条件は matchesWork で別に見る
-// 同じ楽曲の件数をチャンネルとタグの条件だけで数えるため
+// 楽曲の絞り込みは画面の入口を後で作る予定。今は URL の ?work= からだけ指定できる
 const matchesCondition = (
   song: { video: { channelId: string }; tagIds: string[] },
   condition: Option,
@@ -277,7 +275,7 @@ export const useSongs = async () => {
     return map
   })
 
-  // チャンネルとタグで絞り込んだ一覧。同じ楽曲の件数はここで数える
+  // チャンネルとタグで絞り込んだ一覧
   const baseSongs = computed(() =>
     R.pipe(
       data.value?.data ?? [],
@@ -294,13 +292,6 @@ export const useSongs = async () => {
         }
       }),
       R.filter((i) => matchesCondition(i, searchCondition.value)),
-    ),
-  )
-
-  const countsByWorkId = computed(() =>
-    R.countBy(
-      baseSongs.value.filter((i) => i.workId !== null),
-      (i) => i.workId ?? '',
     ),
   )
 
@@ -322,7 +313,6 @@ export const useSongs = async () => {
               return tag ? [tag] : []
             }),
             work: i.workId ? (worksMap.value[i.workId] ?? null) : null,
-            sameWorkCount: i.workId ? (countsByWorkId.value[i.workId] ?? 0) : 0,
             video: {
               ...i.video,
               publishedAt: dayjs(i.video.publishedAt),

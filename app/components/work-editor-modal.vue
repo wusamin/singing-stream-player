@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type { Song } from '~/composables/useSong'
-import type {
-  CurrentWork,
-  WorkChoice,
-  WorkWithCount,
-} from '~/composables/useWorkEditor'
+import type { Song, Work } from '~/composables/useSong'
+import type { CurrentWork, WorkChoice } from '~/composables/useWorkEditor'
 
 const props = defineProps<{
   songs: Song[]
-  results: WorkWithCount[]
+  results: Work[]
   currentWork: CurrentWork
   choice: WorkChoice | null
   loading: boolean
@@ -131,9 +127,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                 class="shrink-0 text-xs"
               >
                 紐付け中
-              </span>
-              <span class="shrink-0 text-xs tabular-nums">
-                {{ work.songCount }}曲
               </span>
             </button>
           </li>

@@ -9,11 +9,6 @@ import { devAuthHeaders } from './useDevAuthHeaders'
 import type { Song, Work } from './useSong'
 import { useDevApi } from './useSong'
 
-export interface WorkWithCount extends Work {
-  // その楽曲に紐付いている曲の数（private も含む全件）
-  songCount: number
-}
-
 // existing: 既存の楽曲に紐付ける / create: 楽曲を作って紐付ける / unlink: 紐付けを外す
 export type WorkChoice =
   | { kind: 'existing'; workId: string }
@@ -40,7 +35,7 @@ export const useWorkEditor = ({ currentUser, onSaved }: Option) => {
 
   const targets = ref<Song[]>([])
   const isOpen = computed(() => targets.value.length > 0)
-  const allWorks = ref<WorkWithCount[]>([])
+  const allWorks = ref<Work[]>([])
   const query = ref('')
   const choice = ref<WorkChoice | null>(null)
   // 新しく作る楽曲の正式表記
@@ -57,7 +52,7 @@ export const useWorkEditor = ({ currentUser, onSaved }: Option) => {
     return ids.length === 1 ? (ids[0] ?? null) : 'mixed'
   })
 
-  // 同じキーの楽曲を先に、次に紐付いている曲が多い順に並べる
+  // 同じキーの楽曲を先に、あとは API の並び（曲名順）のまま並べる
   const results = computed(() => {
     const normalized = normalizeSongText(query.value)
     const key = songGroupKey(query.value)
@@ -69,11 +64,10 @@ export const useWorkEditor = ({ currentUser, onSaved }: Option) => {
               normalizeSongText(work.title).includes(normalized) ||
               normalizeSongText(work.artist).includes(normalized),
           )
-    return R.sortBy(
-      matched,
-      [(work) => (songGroupKey(work.title) === key ? 0 : 1), 'asc'],
-      [(work) => work.songCount, 'desc'],
-    ).slice(0, RESULT_LIMIT)
+    return R.sortBy(matched, [
+      (work) => (songGroupKey(work.title) === key ? 0 : 1),
+      'asc',
+    ]).slice(0, RESULT_LIMIT)
   })
 
   const open = async (songs: Song[]) => {
@@ -92,7 +86,7 @@ export const useWorkEditor = ({ currentUser, onSaved }: Option) => {
     loading.value = true
     try {
       // DB を直接変更していることもあるので毎回取り直す
-      allWorks.value = await $fetch<WorkWithCount[]>('/api/works', {
+      allWorks.value = await $fetch<Work[]>('/api/works', {
         headers: await authHeaders(),
       })
     } catch (error) {

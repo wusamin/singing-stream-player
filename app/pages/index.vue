@@ -10,7 +10,6 @@ const {
   selectedWork,
   searchCondition,
   toggleTag,
-  toggleWork,
   refresh,
 } = await useSongs()
 
@@ -80,13 +79,6 @@ const {
   show: showMenu,
   dismiss: dismissMenu,
 } = useHamburgerMenu()
-
-// 編集モードでは、紐付けを確かめられるよう 1 回だけの曲にも出す
-const showWorkButton = (song: (typeof songs.value)[number]) =>
-  song.work !== null &&
-  (song.sameWorkCount > 1 ||
-    searchCondition.value.workId === song.work.id ||
-    editMode.active.value)
 
 const showUnlinked = (song: (typeof songs.value)[number]) =>
   editMode.active.value && song.work === null
@@ -410,9 +402,7 @@ const scrollToNowPlaying = () => {
                       <div class="text-sm">{{ song.meta.artist }}</div>
                       <div
                         v-if="
-                          song.tags.length > 0 ||
-                          showWorkButton(song) ||
-                          showUnlinked(song)
+song.tags.length > 0 || showUnlinked(song)
                         "
                         class="mt-1 flex flex-wrap gap-1"
                       >
@@ -420,29 +410,6 @@ const scrollToNowPlaying = () => {
                         <span v-if="showUnlinked(song)" class="unlinked-badge">
                           未紐付け
                         </span>
-                        <!-- 一覧に 1 曲しかなければ絞り込む意味がないので出さない。絞り込み中は解除のために出す -->
-                        <button
-                          v-if="song.work && showWorkButton(song)"
-                          class="tag-badge work-badge"
-                          :class="
-                            searchCondition.workId === song.work.id
-                              ? 'tag-chip-active'
-                              : ''
-                          "
-                          :title="
-                            searchCondition.workId === song.work.id
-                              ? '同じ曲の絞り込みを外す'
-                              : 'この曲を歌った回だけ表示'
-                          "
-                          :aria-pressed="searchCondition.workId === song.work.id"
-                          @click="toggleWork(song.work.id)"
-                        >
-                          <Icon
-                            name="material-symbols:repeat"
-                            class="w-[12px] h-[12px]"
-                          />
-                          {{ song.sameWorkCount }}回
-                        </button>
                         <button
                           v-for="tag in song.tags"
                           :key="tag.id"
@@ -669,10 +636,6 @@ const scrollToNowPlaying = () => {
 
 .tag-badge {
   @apply rounded-full bg-[#ffd8dd] px-2 text-xs text-gray-700;
-}
-
-.work-badge {
-  @apply flex items-center gap-[2px];
 }
 
 .tag-chip-active,
