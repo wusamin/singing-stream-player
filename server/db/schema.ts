@@ -23,6 +23,8 @@ export const songs = pgTable('songs', {
   metaArtist: text('meta_artist'),
   startAt: integer('start_at'),
   endAt: integer('end_at'),
+  // 名寄せ先の楽曲。NULL は未名寄せ
+  workId: uuid('work_id').references(() => works.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
@@ -32,7 +34,24 @@ export const songsRelations = relations(songs, ({ one, many }) => ({
     fields: [songs.videoMetaId],
     references: [videoMetas.id],
   }),
+  work: one(works, { fields: [songs.workId], references: [works.id] }),
   songTags: many(songTags),
+}))
+
+// 名寄せ後の楽曲。songs は「その配信で歌った 1 回」で、表記ゆれや【アンコール】などの補足を含むため
+// 同じ曲かどうかはこちらへの紐付けで判断する。原曲が同じなら歌い手が違っても同じ楽曲とし、
+// アカペラ版や別バージョンなどのアレンジ違いは別の楽曲とする
+export const works = pgTable('works', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  // 正式表記。一覧には出さず、絞り込み中の表示にだけ使う
+  title: text('title').notNull(),
+  artist: text('artist').notNull(),
+  // 更新する処理が無く値が当てにならないため、updated_at は持たない
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+export const worksRelations = relations(works, ({ many }) => ({
+  songs: many(songs),
 }))
 
 // 曲単位で付けるタグ。id は URL クエリにもそのまま使うので slug にしている
