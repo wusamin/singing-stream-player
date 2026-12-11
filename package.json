@@ -13,6 +13,8 @@
     "export:json": "tsx server/scripts/export-songs-json.ts",
     "upload:json": "tsx server/scripts/upload-songs-json.ts",
     "publish:json": "npm run export:json && npm run upload:json",
+    "works:suggest": "tsx server/scripts/works/suggest.ts",
+    "works:apply": "tsx server/scripts/works/apply.ts",
     "deploy:rules": "tsx server/scripts/deploy-storage-rules.ts",
     "auth:users": "tsx server/scripts/list-auth-users.ts"
   },
