@@ -2,11 +2,22 @@
 import { useUser } from '~/composables/auth'
 
 const { currentUser } = useUser()
-const { songs, status, channels, tags, searchCondition, toggleTag, refresh } =
-  await useSongs()
+const {
+  songs,
+  status,
+  channels,
+  tags,
+  selectedWork,
+  searchCondition,
+  toggleTag,
+  toggleWork,
+  refresh,
+} = await useSongs()
 
 // ローカル（開発サーバー）でログインしているときだけ使えるタグ編集
 const tagEditor = useTagEditor({ currentUser, onSaved: refresh })
+// 同じくローカル限定の、名寄せ先の楽曲への紐付け
+const workEditor = useWorkEditor({ currentUser, onSaved: refresh })
 // 編集モード。今はタグの付け外しのみだが、再生時間などの編集もここに足していく想定
 const editMode = useEditMode({ canEdit: tagEditor.canEdit })
 // 編集モードで複数の曲をまとめて操作するための選択
@@ -70,6 +81,16 @@ const {
   dismiss: dismissMenu,
 } = useHamburgerMenu()
 
+// 編集モードでは、紐付けを確かめられるよう 1 回だけの曲にも出す
+const showWorkButton = (song: (typeof songs.value)[number]) =>
+  song.work !== null &&
+  (song.sameWorkCount > 1 ||
+    searchCondition.value.workId === song.work.id ||
+    editMode.active.value)
+
+const showUnlinked = (song: (typeof songs.value)[number]) =>
+  editMode.active.value && song.work === null
+
 const scrollToNowPlaying = () => {
   if (!nowPlaying.value) {
     return
@@ -94,6 +115,23 @@ const scrollToNowPlaying = () => {
     @toggle="tagEditor.toggle"
     @save="tagEditor.save"
     @close="tagEditor.close"
+  />
+  <WorkEditorModal
+    v-if="workEditor.isOpen.value"
+    v-model:query="workEditor.query.value"
+    v-model:new-title="workEditor.newTitle.value"
+    v-model:new-artist="workEditor.newArtist.value"
+    :songs="workEditor.targets.value"
+    :results="workEditor.results.value"
+    :current-work="workEditor.currentWork.value"
+    :choice="workEditor.choice.value"
+    :loading="workEditor.loading.value"
+    :saving="workEditor.saving.value"
+    :can-save="workEditor.canSave.value"
+    :error-message="workEditor.errorMessage.value"
+    @select="workEditor.select"
+    @save="workEditor.save"
+    @close="workEditor.close"
   />
   <div class="h-svh flex flex-col bg-[#F4F5F7]">
     <div class="flex flex-col h-full flex-1">
@@ -204,9 +242,15 @@ const scrollToNowPlaying = () => {
           <div class="flex-1 min-h-0 flex flex-col w-full lg:ml-2">
             <div class="flex items-start gap-2">
               <SongFilter
-                v-if="tags.length > 0 || searchCondition.tagIds.length > 0"
+                v-if="
+                  tags.length > 0 ||
+                  searchCondition.tagIds.length > 0 ||
+                  searchCondition.workId !== undefined
+                "
                 v-model:tag-ids="searchCondition.tagIds"
+                v-model:work-id="searchCondition.workId"
                 :tags="tags"
+                :work="selectedWork"
                 class="flex-1 min-w-0"
               />
               <button
@@ -337,23 +381,68 @@ const scrollToNowPlaying = () => {
                         nowPlaying?.id === song.id ? 'text-[#d86b98]' : ''
                       "
                     >
-                      <button
+                      <div
                         v-if="tagEditor.canEdit.value && !editMode.active.value"
-                        class="tag-edit-button"
-                        title="タグを編集"
-                        @click="tagEditor.open([song])"
+                        class="row-edit-buttons"
                       >
-                        <Icon
-                          name="material-symbols:sell-outline"
-                          class="w-[18px] h-[18px]"
-                        />
-                      </button>
+                        <button
+                          class="row-edit-button"
+                          title="同じ曲に紐付け"
+                          @click="workEditor.open([song])"
+                        >
+                          <Icon
+                            name="material-symbols:link"
+                            class="w-[18px] h-[18px]"
+                          />
+                        </button>
+                        <button
+                          class="row-edit-button"
+                          title="タグを編集"
+                          @click="tagEditor.open([song])"
+                        >
+                          <Icon
+                            name="material-symbols:sell-outline"
+                            class="w-[18px] h-[18px]"
+                          />
+                        </button>
+                      </div>
                       <div class="text-lg font-bold">{{ song.meta.title }}</div>
                       <div class="text-sm">{{ song.meta.artist }}</div>
                       <div
-                        v-if="song.tags.length > 0"
+                        v-if="
+                          song.tags.length > 0 ||
+                          showWorkButton(song) ||
+                          showUnlinked(song)
+                        "
                         class="mt-1 flex flex-wrap gap-1"
                       >
+                        <!-- 編集モードでは、紐付け漏れを見つけやすいよう未紐付けの曲に印を付ける -->
+                        <span v-if="showUnlinked(song)" class="unlinked-badge">
+                          未紐付け
+                        </span>
+                        <!-- 一覧に 1 曲しかなければ絞り込む意味がないので出さない。絞り込み中は解除のために出す -->
+                        <button
+                          v-if="song.work && showWorkButton(song)"
+                          class="tag-badge work-badge"
+                          :class="
+                            searchCondition.workId === song.work.id
+                              ? 'tag-chip-active'
+                              : ''
+                          "
+                          :title="
+                            searchCondition.workId === song.work.id
+                              ? '同じ曲の絞り込みを外す'
+                              : 'この曲を歌った回だけ表示'
+                          "
+                          :aria-pressed="searchCondition.workId === song.work.id"
+                          @click="toggleWork(song.work.id)"
+                        >
+                          <Icon
+                            name="material-symbols:repeat"
+                            class="w-[12px] h-[12px]"
+                          />
+                          {{ song.sameWorkCount }}回
+                        </button>
                         <button
                           v-for="tag in song.tags"
                           :key="tag.id"
@@ -414,7 +503,7 @@ const scrollToNowPlaying = () => {
                 条件に一致する曲はありません
               </div>
             </div>
-            <div v-if="editMode.active.value" class="edit-bar">
+            <div v-if="editMode.active.value" class="edit-bar flex-wrap">
               <span class="text-sm">
                 {{ selection.selectedSongs.value.length }}曲を選択中
               </span>
@@ -427,6 +516,13 @@ const scrollToNowPlaying = () => {
               </button>
               <button
                 class="ml-auto rounded-md bg-[#d86b98] px-3 py-1 text-sm text-white disabled:opacity-50"
+                :disabled="selection.selectedSongs.value.length === 0"
+                @click="workEditor.open(selection.selectedSongs.value)"
+              >
+                曲を紐付け
+              </button>
+              <button
+                class="rounded-md bg-[#d86b98] px-3 py-1 text-sm text-white disabled:opacity-50"
                 :disabled="selection.selectedSongs.value.length === 0"
                 @click="tagEditor.open(selection.selectedSongs.value)"
               >
@@ -575,6 +671,10 @@ const scrollToNowPlaying = () => {
   @apply rounded-full bg-[#ffd8dd] px-2 text-xs text-gray-700;
 }
 
+.work-badge {
+  @apply flex items-center gap-[2px];
+}
+
 .tag-chip-active,
 .tag-chip-active:hover {
   @apply bg-[#d86b98] text-white;
@@ -611,18 +711,22 @@ const scrollToNowPlaying = () => {
 }
 
 /* 行にホバーしたときだけ出す。キーボード操作でフォーカスした場合も見えるようにする */
-.tag-edit-button {
-  @apply absolute top-1 right-1 flex items-center gap-1 rounded-full bg-white/90 p-1 text-gray-600 shadow-sm opacity-0;
+.row-edit-buttons {
+  @apply absolute top-1 right-1 flex items-center gap-1 opacity-0;
   transition: opacity 0.2s ease;
 }
 
-.playlist-row:hover .tag-edit-button,
-.tag-edit-button:focus-visible {
+.playlist-row:hover .row-edit-buttons,
+.row-edit-buttons:focus-within {
   @apply opacity-100;
 }
 
-.tag-edit-button:hover {
-  @apply text-[#d86b98];
+.row-edit-button {
+  @apply flex items-center rounded-full bg-white/90 p-1 text-gray-600 shadow-sm hover:text-[#d86b98];
+}
+
+.unlinked-badge {
+  @apply rounded-full border border-dashed border-gray-400 px-2 text-xs text-gray-500;
 }
 
 .edit-mode-button {

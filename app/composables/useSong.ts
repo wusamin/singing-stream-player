@@ -30,11 +30,22 @@ export interface Song {
   endAt: number
   duration: string
   tags: Tag[]
+  // 名寄せ先の楽曲。未名寄せなら null
+  work: Work | null
+  // チャンネルとタグの条件で、同じ楽曲が一覧に何曲あるか（自分を含む）
+  sameWorkCount: number
 }
 
 export interface Tag {
   id: string
   name: string
+}
+
+// 名寄せ後の楽曲。title / artist は正式表記で、一覧の表示には使わない
+export interface Work {
+  id: string
+  title: string
+  artist: string
 }
 
 type Response = {
@@ -49,6 +60,8 @@ type Response = {
     endAt: number
     // タグ追加前に書き出された JSON には存在しない
     tagIds?: string[]
+    // 名寄せ追加前に書き出された JSON には存在しない
+    workId?: string | null
   }[]
   videos: {
     id: string
@@ -65,6 +78,7 @@ type Response = {
     }
   }[]
   tags?: Tag[]
+  works?: Work[]
 }
 
 interface Option {
@@ -72,11 +86,14 @@ interface Option {
   channelId?: string
   // OR 条件。空なら絞り込まない
   tagIds: string[]
+  // 同じ楽曲だけに絞り込む。未指定なら絞り込まない
+  workId?: string
 }
 
 const ALL_CHANNELS = 'all-channels'
 
-// チャンネルとタグは AND、タグ同士は OR で絞り込む
+// チャンネルとタグは AND、タグ同士は OR で絞り込む。楽曲の条件は matchesWork で別に見る
+// 同じ楽曲の件数をチャンネルとタグの条件だけで数えるため
 const matchesCondition = (
   song: { video: { channelId: string }; tagIds: string[] },
   condition: Option,
@@ -93,6 +110,11 @@ const matchesCondition = (
   }
   return song.tagIds.some((tagId) => condition.tagIds.includes(tagId))
 }
+
+const matchesWork = (
+  song: { workId: string | null },
+  condition: Option,
+): boolean => condition.workId === undefined || song.workId === condition.workId
 
 // URL クエリは ?tags=a,b の形で持つ
 const parseTagsQuery = (value: unknown): string[] => {
@@ -159,6 +181,7 @@ export const useSongs = async () => {
       ? String(route.query.channelId)
       : 'unohananonochi',
     tagIds: parseTagsQuery(route.query.tags),
+    workId: route.query.work ? String(route.query.work) : undefined,
   })
 
   watch(
@@ -185,6 +208,19 @@ export const useSongs = async () => {
     },
     { deep: true },
   )
+
+  watch(
+    () => searchCondition.value.workId,
+    (newWorkId) => {
+      router.replace({ query: { ...route.query, work: newWorkId } })
+    },
+  )
+
+  // 同じ楽曲で絞り込み中にもう一度押したら解除する
+  const toggleWork = (workId: string) => {
+    searchCondition.value.workId =
+      searchCondition.value.workId === workId ? undefined : workId
+  }
 
   const toggleTag = (tagId: string) => {
     const current = searchCondition.value.tagIds
@@ -233,18 +269,46 @@ export const useSongs = async () => {
     return map
   })
 
+  const worksMap = computed(() => {
+    const map: Record<string, Work> = {}
+    data.value?.works?.forEach((work) => {
+      map[work.id] = work
+    })
+    return map
+  })
+
+  // チャンネルとタグで絞り込んだ一覧。同じ楽曲の件数はここで数える
+  const baseSongs = computed(() =>
+    R.pipe(
+      data.value?.data ?? [],
+      R.map((song) => {
+        const video = videosMap.value[song.videoId]
+        if (!video) {
+          throw new Error(`Video not found: ${song.videoId}`)
+        }
+        return {
+          ...song,
+          tagIds: song.tagIds ?? [],
+          workId: song.workId ?? null,
+          video,
+        }
+      }),
+      R.filter((i) => matchesCondition(i, searchCondition.value)),
+    ),
+  )
+
+  const countsByWorkId = computed(() =>
+    R.countBy(
+      baseSongs.value.filter((i) => i.workId !== null),
+      (i) => i.workId ?? '',
+    ),
+  )
+
   return {
     songs: computed((): Song[] => {
       return R.pipe(
-        data.value?.data ?? [],
-        R.map((song) => {
-          const video = videosMap.value[song.videoId]
-          if (!video) {
-            throw new Error(`Video not found: ${song.videoId}`)
-          }
-          return { ...song, tagIds: song.tagIds ?? [], video }
-        }),
-        R.filter((i) => matchesCondition(i, searchCondition.value)),
+        baseSongs.value,
+        R.filter((i) => matchesWork(i, searchCondition.value)),
         R.map((i): Song => {
           const channel = channelsMap.value[i.video.channelId]
           if (!channel) {
@@ -257,6 +321,8 @@ export const useSongs = async () => {
               const tag = tagsMap.value[tagId]
               return tag ? [tag] : []
             }),
+            work: i.workId ? (worksMap.value[i.workId] ?? null) : null,
+            sameWorkCount: i.workId ? (countsByWorkId.value[i.workId] ?? 0) : 0,
             video: {
               ...i.video,
               publishedAt: dayjs(i.video.publishedAt),
@@ -285,7 +351,14 @@ export const useSongs = async () => {
     searchCondition,
     channels: computed(() => data.value?.channels ?? []),
     tags: computed(() => data.value?.tags ?? []),
+    // 絞り込み中の楽曲。JSON に無い ID が URL で指定された場合は undefined
+    selectedWork: computed(() =>
+      searchCondition.value.workId
+        ? worksMap.value[searchCondition.value.workId]
+        : undefined,
+    ),
     refresh,
     toggleTag,
+    toggleWork,
   }
 }

@@ -1,7 +1,14 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import * as R from 'remeda'
 import { db } from '../db'
-import { channels, songTags, songs, tags, videoMetas } from '../db/schema'
+import {
+  channels,
+  songs,
+  songTags,
+  tags,
+  videoMetas,
+  works,
+} from '../db/schema'
 
 export interface Song {
   id: string
@@ -13,11 +20,19 @@ export interface Song {
   startAt: number
   endAt: number
   tagIds: string[]
+  // 名寄せ先の楽曲。未名寄せなら null
+  workId: string | null
 }
 
 export interface Tag {
   id: string
   name: string
+}
+
+export interface Work {
+  id: string
+  title: string
+  artist: string
 }
 
 export interface Video {
@@ -41,6 +56,7 @@ interface Result {
   videos: Video[]
   channels: Channel[]
   tags: Tag[]
+  works: Work[]
 }
 
 interface Input {
@@ -54,6 +70,7 @@ export const listSongs = async (input: Input): Promise<Result> => {
     .from(songs)
     .innerJoin(videoMetas, eq(songs.videoMetaId, videoMetas.id))
     .innerJoin(channels, eq(videoMetas.channelId, channels.channelId))
+    .leftJoin(works, eq(songs.workId, works.id))
     .where(
       and(
         input.channelIds
@@ -130,6 +147,7 @@ export const listSongs = async (input: Input): Promise<Result> => {
         startAt: row.songs.startAt ?? 0,
         endAt: row.songs.endAt ?? 0,
         tagIds: tagIdsBySongId[row.songs.id] ?? [],
+        workId: row.songs.workId,
       }),
     ),
     videos,
@@ -152,6 +170,15 @@ export const listSongs = async (input: Input): Promise<Result> => {
       tagRows,
       R.map((row): Tag => ({ id: row.tagId, name: row.tagName })),
       R.uniqueBy((i) => i.id),
+    ),
+    // タグと同じく、出力する曲が参照している楽曲だけにする
+    // public.json に private な曲でしか歌っていない曲名が漏れないようにするため
+    works: R.pipe(
+      result,
+      R.flatMap((row): Work[] => (row.works ? [row.works] : [])),
+      R.map(({ id, title, artist }): Work => ({ id, title, artist })),
+      R.uniqueBy((i) => i.id),
+      R.sortBy((i) => i.title),
     ),
   }
 }

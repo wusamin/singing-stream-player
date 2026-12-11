@@ -27,7 +27,13 @@ const exportSongsJson = async (outDir: string) => {
 
   const files: Record<
     string,
-    { songs: number; videos: number; channels: number; tags: number }
+    {
+      songs: number
+      videos: number
+      channels: number
+      tags: number
+      works: number
+    }
   > = {}
 
   for (const target of targets) {
@@ -45,6 +51,7 @@ const exportSongsJson = async (outDir: string) => {
       videos: result.videos.length,
       channels: result.channels.length,
       tags: result.tags.length,
+      works: result.works.length,
     }
   }
 
@@ -65,7 +72,7 @@ const main = async () => {
   console.log(`exported to ${outDir}`)
   for (const [fileName, counts] of Object.entries(meta.files)) {
     console.log(
-      `  ${fileName}: songs=${counts.songs} videos=${counts.videos} channels=${counts.channels} tags=${counts.tags}`,
+      `  ${fileName}: songs=${counts.songs} videos=${counts.videos} channels=${counts.channels} tags=${counts.tags} works=${counts.works}`,
     )
   }
 }

@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import type { Tag } from '~/composables/useSong'
+import type { Tag, Work } from '~/composables/useSong'
 
-// 絞り込み条件をまとめるパネル。今はタグのみだが、テキスト検索などもここに追加する想定
-defineProps<{
+// 絞り込み条件をまとめるパネル。テキスト検索などもここに追加する想定
+const props = defineProps<{
   tags: Tag[]
+  // 絞り込み中の楽曲。workId が JSON に無い楽曲を指している場合は undefined
+  work: Work | undefined
 }>()
 
 const tagIds = defineModel<string[]>('tagIds', { required: true })
+const workId = defineModel<string | undefined>('workId', { required: true })
+
+// 楽曲は行のボタンから選ぶので、ここでは表示と解除だけを行う
+const workLabel = computed(() =>
+  props.work ? `${props.work.title} / ${props.work.artist}` : '不明な曲',
+)
 
 const toggleTag = (tagId: string) => {
   tagIds.value = tagIds.value.includes(tagId)
@@ -15,10 +23,13 @@ const toggleTag = (tagId: string) => {
 }
 
 // 条件を追加したらここにも足す
-const activeCount = computed(() => tagIds.value.length)
+const activeCount = computed(
+  () => tagIds.value.length + (workId.value === undefined ? 0 : 1),
+)
 
 const clear = () => {
   tagIds.value = []
+  workId.value = undefined
 }
 
 // 開閉状態は閲覧者ごとの好みなので localStorage に持つ
@@ -62,11 +73,20 @@ watch(isOpen, (value) => {
           :class="isOpen ? 'rotate-180' : ''"
         />
       </button>
-      <!-- 閉じていても何で絞り込んでいるか分かるように、選択中のタグだけ並べる -->
+      <!-- 閉じていても何で絞り込んでいるか分かるように、選択中の条件だけ並べる -->
       <div
         v-if="!isOpen && activeCount > 0"
         class="no-scrollbar flex-1 min-w-0 flex items-center gap-1 overflow-x-auto"
       >
+        <button
+          v-if="workId !== undefined"
+          class="tag-chip tag-chip-active work-chip"
+          :title="`${workLabel} の絞り込みを外す`"
+          @click="workId = undefined"
+        >
+          <Icon name="material-symbols:music-note" class="w-[14px] h-[14px]" />
+          {{ workLabel }}
+        </button>
         <button
           v-for="tag in tags.filter((t) => tagIds.includes(t.id))"
           :key="tag.id"
@@ -91,6 +111,18 @@ watch(isOpen, (value) => {
       class="px-2 pb-2 flex flex-col gap-2"
     >
       <!-- テキスト検索を追加する場合はここに置く -->
+      <div v-if="workId !== undefined" class="flex items-center gap-2 text-sm">
+        <span class="text-gray-500 text-nowrap">同じ曲</span>
+        <button
+          class="tag-chip tag-chip-active work-chip min-w-0"
+          :title="`${workLabel} の絞り込みを外す`"
+          @click="workId = undefined"
+        >
+          <Icon name="material-symbols:music-note" class="w-[14px] h-[14px]" />
+          <span class="truncate">{{ workLabel }}</span>
+          <Icon name="material-symbols:close" class="w-[14px] h-[14px]" />
+        </button>
+      </div>
       <div
         v-if="tags.length > 0"
         class="flex flex-wrap gap-2 max-h-[120px] overflow-y-auto"
@@ -131,6 +163,10 @@ watch(isOpen, (value) => {
 .tag-chip-active,
 .tag-chip-active:hover {
   @apply bg-[#d86b98] text-white;
+}
+
+.work-chip {
+  @apply flex items-center gap-1;
 }
 
 .no-scrollbar {

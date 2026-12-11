@@ -1,4 +1,5 @@
 import type { User } from 'firebase/auth'
+import { devAuthHeaders } from './useDevAuthHeaders'
 import type { Song, Tag } from './useSong'
 import { useDevApi } from './useSong'
 
@@ -36,13 +37,7 @@ export const useTagEditor = ({ currentUser, onSaved }: Option) => {
   const saving = ref(false)
   const errorMessage = ref<string | null>(null)
 
-  const authHeaders = async () => {
-    const user = currentUser.value
-    if (!user) {
-      throw new Error('ログインしていません')
-    }
-    return { Authorization: `Bearer ${await user.getIdToken()}` }
-  }
+  const authHeaders = () => devAuthHeaders(currentUser.value)
 
   const stateOf = (tagId: string): TagState => states.value[tagId] ?? 'none'
 
