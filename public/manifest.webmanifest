@@ -1,0 +1,10 @@
+{
+  "name": "ののちのお歌プレーヤー",
+  "short_name": "お歌プレーヤー",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": []
+}
