@@ -233,14 +233,11 @@ const scrollToNowPlaying = () => {
           </div>
           <div class="flex-1 min-h-0 flex flex-col w-full lg:ml-2">
             <div class="flex items-start gap-2">
+              <!-- テキスト検索はタグが無くても使えるので常に出す -->
               <SongFilter
-                v-if="
-                  tags.length > 0 ||
-                  searchCondition.tagIds.length > 0 ||
-                  searchCondition.workId !== undefined
-                "
                 v-model:tag-ids="searchCondition.tagIds"
                 v-model:work-id="searchCondition.workId"
+                v-model:keyword="searchCondition.keyword"
                 :tags="tags"
                 :work="selectedWork"
                 class="flex-1 min-w-0"

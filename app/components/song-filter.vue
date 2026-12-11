@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Tag, Work } from '~/composables/useSong'
 
-// 絞り込み条件をまとめるパネル。テキスト検索などもここに追加する想定
+// 絞り込み条件をまとめるパネル
 const props = defineProps<{
   tags: Tag[]
   // 絞り込み中の楽曲。workId が JSON に無い楽曲を指している場合は undefined
@@ -10,6 +10,7 @@ const props = defineProps<{
 
 const tagIds = defineModel<string[]>('tagIds', { required: true })
 const workId = defineModel<string | undefined>('workId', { required: true })
+const keyword = defineModel<string>('keyword', { required: true })
 
 // 楽曲は行のボタンから選ぶので、ここでは表示と解除だけを行う
 const workLabel = computed(() =>
@@ -22,14 +23,20 @@ const toggleTag = (tagId: string) => {
     : [...tagIds.value, tagId]
 }
 
+// 閉じたパネルに隠れる条件の数。テキスト検索は常に見えているので数えない
 // 条件を追加したらここにも足す
 const activeCount = computed(
   () => tagIds.value.length + (workId.value === undefined ? 0 : 1),
 )
 
+const hasAnyCondition = computed(
+  () => activeCount.value > 0 || keyword.value !== '',
+)
+
 const clear = () => {
   tagIds.value = []
   workId.value = undefined
+  keyword.value = ''
 }
 
 // 開閉状態は閲覧者ごとの好みなので localStorage に持つ
@@ -98,19 +105,42 @@ watch(isOpen, (value) => {
         </button>
       </div>
       <button
-        v-if="activeCount > 0"
+        v-if="hasAnyCondition"
         class="ml-auto text-sm text-gray-500 underline text-nowrap hover:text-[#d86b98]"
         @click="clear"
       >
         解除
       </button>
     </div>
+    <!-- テキスト検索はよく使うので、パネルを閉じていても出しておく -->
+    <div class="px-2 pb-2">
+      <div class="keyword-box">
+        <Icon
+          name="material-symbols:search"
+          class="w-[18px] h-[18px] shrink-0 text-gray-400"
+        />
+        <input
+          v-model="keyword"
+          type="search"
+          class="keyword-input"
+          placeholder="曲名・アーティストで絞り込み"
+          aria-label="曲名・アーティストで絞り込み"
+        />
+        <button
+          v-if="keyword !== ''"
+          class="shrink-0 text-gray-400 hover:text-[#d86b98]"
+          title="入力を消す"
+          @click="keyword = ''"
+        >
+          <Icon name="material-symbols:close" class="w-[18px] h-[18px]" />
+        </button>
+      </div>
+    </div>
     <div
       v-show="isOpen"
       id="song-filter-body"
       class="px-2 pb-2 flex flex-col gap-2"
     >
-      <!-- テキスト検索を追加する場合はここに置く -->
       <div v-if="workId !== undefined" class="flex items-center gap-2 text-sm">
         <span class="text-gray-500 text-nowrap">同じ曲</span>
         <button
@@ -167,6 +197,23 @@ watch(isOpen, (value) => {
 
 .work-chip {
   @apply flex items-center gap-1;
+}
+
+.keyword-box {
+  @apply flex items-center gap-1 rounded-sm border border-gray-300 px-2 h-[32px];
+}
+
+.keyword-box:focus-within {
+  @apply border-[#d86b98];
+}
+
+.keyword-input {
+  @apply flex-1 min-w-0 bg-transparent text-sm outline-none;
+}
+
+/* 独自の消去ボタンを出すので、ブラウザ標準のものは隠す */
+.keyword-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }
 
 .no-scrollbar {

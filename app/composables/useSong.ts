@@ -86,6 +86,8 @@ interface Option {
   tagIds: string[]
   // 同じ楽曲だけに絞り込む。未指定なら絞り込まない
   workId?: string
+  // 曲名・アーティストの部分一致。空なら絞り込まない
+  keyword: string
 }
 
 const ALL_CHANNELS = 'all-channels'
@@ -113,6 +115,34 @@ const matchesWork = (
   song: { workId: string | null },
   condition: Option,
 ): boolean => condition.workId === undefined || song.workId === condition.workId
+
+// 全角・半角や大文字・小文字の違いを無視して比べる
+const normalizeText = (text: string): string =>
+  text.normalize('NFKC').toLowerCase()
+
+// 空白区切りの各語がどれかの項目に含まれていれば一致（語同士は AND）
+// 名寄せ先の正式表記にも当てるので、一覧の表記揺れがあっても見つかる
+const matchesKeyword = (
+  song: { meta: { title: string; artist: string } },
+  work: Work | undefined,
+  keyword: string,
+): boolean => {
+  const words = normalizeText(keyword)
+    .split(/\s+/)
+    .filter((i) => i !== '')
+  if (words.length === 0) {
+    return true
+  }
+  const haystack = normalizeText(
+    [
+      song.meta.title,
+      song.meta.artist,
+      work?.title ?? '',
+      work?.artist ?? '',
+    ].join('\n'),
+  )
+  return words.every((word) => haystack.includes(word))
+}
 
 // URL クエリは ?tags=a,b の形で持つ
 const parseTagsQuery = (value: unknown): string[] => {
@@ -180,6 +210,7 @@ export const useSongs = async () => {
       : 'unohananonochi',
     tagIds: parseTagsQuery(route.query.tags),
     workId: route.query.work ? String(route.query.work) : undefined,
+    keyword: route.query.q ? String(route.query.q) : '',
   })
 
   watch(
@@ -211,6 +242,18 @@ export const useSongs = async () => {
     () => searchCondition.value.workId,
     (newWorkId) => {
       router.replace({ query: { ...route.query, work: newWorkId } })
+    },
+  )
+
+  watch(
+    () => searchCondition.value.keyword,
+    (newKeyword) => {
+      router.replace({
+        query: {
+          ...route.query,
+          q: newKeyword !== '' ? newKeyword : undefined,
+        },
+      })
     },
   )
 
@@ -275,7 +318,7 @@ export const useSongs = async () => {
     return map
   })
 
-  // チャンネルとタグで絞り込んだ一覧
+  // チャンネル・タグ・キーワードで絞り込んだ一覧
   const baseSongs = computed(() =>
     R.pipe(
       data.value?.data ?? [],
@@ -292,6 +335,13 @@ export const useSongs = async () => {
         }
       }),
       R.filter((i) => matchesCondition(i, searchCondition.value)),
+      R.filter((i) =>
+        matchesKeyword(
+          i,
+          i.workId ? worksMap.value[i.workId] : undefined,
+          searchCondition.value.keyword,
+        ),
+      ),
     ),
   )
 
